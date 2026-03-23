@@ -17,6 +17,13 @@ urlpatterns = [
     path('money/add/',             views.money_add,    name='money_add'),
     path('money/<int:pk>/edit/',   views.money_edit,   name='money_edit'),
     path('money/<int:pk>/delete/', views.money_delete, name='money_delete'),
+    path('money/transactions/',    views.money_transactions, name='money_transactions'),
+
+    # Savings Goals
+    path('money/goals/add/',                  views.savings_goal_add,        name='savings_goal_add'),
+    path('money/goals/<int:pk>/edit/',        views.savings_goal_edit,       name='savings_goal_edit'),
+    path('money/goals/<int:pk>/delete/',      views.savings_goal_delete,     name='savings_goal_delete'),
+    path('money/goals/<int:pk>/add-amount/',  views.savings_goal_add_amount, name='savings_goal_add_amount'),
 
     # Schedule — Calendar
     path('schedule/',                          views.schedule_calendar,    name='schedule_calendar'),

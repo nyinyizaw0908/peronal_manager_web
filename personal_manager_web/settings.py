@@ -4,16 +4,17 @@ Django settings for personal_manager_web project.
 
 import os
 from pathlib import Path
+from decouple import config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ── Security ────────────────────────────────────────────────────────────────
-SECRET_KEY = os.environ.get(
+SECRET_KEY = config(
     'DJANGO_SECRET_KEY',
-    'django-insecure-xb(4xf581n)1=)^f4y!bp!hr*h+odm3u9$stc+x_j71riix&7j'
+    default='django-insecure-xb(4xf581n)1=)^f4y!bp!hr*h+odm3u9$stc+x_j71riix&7j'
 )
 
-DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
+DEBUG = config('DJANGO_DEBUG', default='True') == 'True'
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.pythonanywhere.com']
 

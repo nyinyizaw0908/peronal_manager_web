@@ -1,5 +1,5 @@
 from django import forms
-from .models import Transaction, Shift, Event, Trip, TripActivity, TripBooking, TripPlace, TripPhoto, TripTimetable
+from .models import Transaction, Shift, Event, Trip, TripActivity, TripBooking, TripPlace, TripPhoto, TripTimetable, SavingsGoal
 
 
 class TransactionForm(forms.ModelForm):
@@ -131,3 +131,24 @@ class TripPhotoForm(forms.ModelForm):
             'image':   forms.ClearableFileInput(attrs={'class': 'form-input', 'accept': 'image/*'}),
             'caption': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Optional caption'}),
         }
+
+
+class SavingsGoalForm(forms.ModelForm):
+    class Meta:
+        model = SavingsGoal
+        fields = ['name', 'icon', 'target_amount', 'current_amount', 'deadline', 'notes']
+        widgets = {
+            'name':           forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'e.g. Japan Trip Fund'}),
+            'icon':           forms.Select(attrs={'class': 'form-input'}),
+            'target_amount':  forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01', 'min': '0'}),
+            'current_amount': forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01', 'min': '0'}),
+            'deadline':       forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'notes':          forms.Textarea(attrs={'class': 'form-input', 'rows': 2, 'placeholder': 'Optional notes'}),
+        }
+
+
+class SavingsGoalAddAmountForm(forms.Form):
+    amount = forms.DecimalField(
+        max_digits=10, decimal_places=2, min_value=0.01,
+        widget=forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01', 'min': '0.01'})
+    )

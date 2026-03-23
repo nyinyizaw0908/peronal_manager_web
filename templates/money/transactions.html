@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}All Transactions{% endblock %}
+{% block page_title %}All Transactions{% endblock %}
+{% block nav_money %}active{% endblock %}
+
+{% block fab %}
+<div class="fab-wrapper">
+  <span class="fab-tooltip">Add Transaction</span>
+  <a href="/money/add/" class="fab" title="Add Transaction">
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+    </svg>
+  </a>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<!-- Filters -->
+<div class="card mb-6">
+  <form method="get" class="flex flex-wrap gap-3 items-end">
+    <div>
+      <label class="form-label">Type</label>
+      <select name="type" class="form-input">
+        <option value="">All</option>
+        <option value="income"  {% if filter_type == 'income' %}selected{% endif %}>Income</option>
+        <option value="expense" {% if filter_type == 'expense' %}selected{% endif %}>Expense</option>
+      </select>
+    </div>
+    <div>
+      <label class="form-label">Category</label>
+      <select name="category" class="form-input">
+        <option value="">All</option>
+        {% for key, label in income_categories %}
+        <option value="{{ key }}" {% if filter_category == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+        {% for key, label in expense_categories %}
+        <option value="{{ key }}" {% if filter_category == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn-primary">Filter</button>
+    <a href="/money/transactions/" class="btn-secondary">Clear</a>
+    <a href="/money/" class="btn-secondary ml-auto">← Dashboard</a>
+  </form>
+</div>
+
+<!-- Transactions Table -->
+<div class="card">
+  {% if transactions %}
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[540px]">
+      <thead>
+        <tr class="border-b border-slate-100">
+          <th class="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide px-4 py-3">Date</th>
+          <th class="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide px-4 py-3">Category</th>
+          <th class="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide px-4 py-3 hidden sm:table-cell">Description</th>
+          <th class="text-right text-xs font-semibold text-slate-500 uppercase tracking-wide px-4 py-3">Amount</th>
+          <th class="text-right text-xs font-semibold text-slate-500 uppercase tracking-wide px-4 py-3">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-50">
+        {% for tx in transactions %}
+        <tr class="hover:bg-slate-50 transition group">
+          <td class="px-4 py-3 text-sm text-slate-500 whitespace-nowrap">{{ tx.date }}</td>
+          <td class="px-4 py-3">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full {% if tx.type == 'income' %}bg-emerald-500{% else %}bg-red-400{% endif %}"></span>
+              <span class="text-sm text-slate-700">{{ tx.category }}</span>
+            </span>
+          </td>
+          <td class="px-4 py-3 text-sm text-slate-500 hidden sm:table-cell">{{ tx.description|default:"—" }}</td>
+          <td class="px-4 py-3 text-right font-semibold whitespace-nowrap
+                     {% if tx.type == 'income' %}text-emerald-600{% else %}text-red-500{% endif %}">
+            {% if tx.type == 'income' %}+{% else %}-{% endif %}¥{{ tx.amount|floatformat:0 }}
+          </td>
+          <td class="px-4 py-3 text-right">
+            <div class="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition">
+              <a href="/money/{{ tx.pk }}/edit/" class="p-1 text-slate-400 hover:text-indigo-600">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                </svg>
+              </a>
+              <form method="post" action="/money/{{ tx.pk }}/delete/" class="inline">
+                {% csrf_token %}
+                <button type="submit" onclick="return confirm('Delete this transaction?')"
+                        class="p-1 text-slate-400 hover:text-red-500">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-xs text-slate-400 mt-4">{{ transactions|length }} transaction{{ transactions|length|pluralize }}</p>
+  {% else %}
+  <p class="text-slate-400 text-sm text-center py-12">
+    No transactions found. <a href="/money/add/" class="text-indigo-600 hover:underline">Add your first one →</a>
+  </p>
+  {% endif %}
+</div>
+
+{% endblock %}

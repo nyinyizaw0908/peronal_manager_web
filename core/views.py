@@ -13,10 +13,12 @@ from django.contrib.auth import update_session_auth_hash
 from django.db.models import Sum
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+import os
+from decouple import config
 
 from django.contrib.auth.models import User
-from .models import Transaction, Shift, Event, Trip, TripActivity, TripBooking, TripPlace, TripPhoto, TripTimetable
-from .forms import TransactionForm, ShiftForm, EventForm, TripForm, TripActivityForm, TripBookingForm, TripPlaceForm, TripPhotoForm, TripTimetableForm
+from .models import Transaction, Shift, Event, Trip, TripActivity, TripBooking, TripPlace, TripPhoto, TripTimetable, SavingsGoal
+from .forms import TransactionForm, ShiftForm, EventForm, TripForm, TripActivityForm, TripBookingForm, TripPlaceForm, TripPhotoForm, TripTimetableForm, SavingsGoalForm, SavingsGoalAddAmountForm
 
 # ─── Auth ─────────────────────────────────────────────────────────────────────
 
@@ -124,42 +126,80 @@ def dashboard(request):
 
 @login_required
 def money_list(request):
+    u     = request.user
+    today = date.today()
+
+    # ── Totals ──────────────────────────────────────────────────────────────
+    total_income  = Transaction.objects.filter(user=u, type='income').aggregate(t=Sum('amount'))['t'] or 0
+    total_expense = Transaction.objects.filter(user=u, type='expense').aggregate(t=Sum('amount'))['t'] or 0
+    balance       = total_income - total_expense
+
+    # ── This month ──────────────────────────────────────────────────────────
+    month_income  = Transaction.objects.filter(user=u, type='income',  date__year=today.year, date__month=today.month).aggregate(t=Sum('amount'))['t'] or 0
+    month_expense = Transaction.objects.filter(user=u, type='expense', date__year=today.year, date__month=today.month).aggregate(t=Sum('amount'))['t'] or 0
+    month_savings = month_income - month_expense
+
+    # ── Spending by category (this month) ───────────────────────────────────
+    expense_by_category = list(
+        Transaction.objects.filter(user=u, type='expense', date__year=today.year, date__month=today.month)
+        .values('category').annotate(total=Sum('amount')).order_by('-total')
+    )
+
+    # ── Monthly budget progress (last 6 months bar chart) ───────────────────
+    months_labels, months_income_data, months_expense_data = [], [], []
+    for i in range(5, -1, -1):
+        m = today.month - i
+        y = today.year
+        while m <= 0:
+            m += 12; y -= 1
+        inc = Transaction.objects.filter(user=u, type='income',  date__year=y, date__month=m).aggregate(t=Sum('amount'))['t'] or 0
+        exp = Transaction.objects.filter(user=u, type='expense', date__year=y, date__month=m).aggregate(t=Sum('amount'))['t'] or 0
+        months_labels.append(date(y, m, 1).strftime('%b %Y'))
+        months_income_data.append(float(inc))
+        months_expense_data.append(float(exp))
+
+    # ── Recent transactions ──────────────────────────────────────────────────
+    recent_transactions = Transaction.objects.filter(user=u).order_by('-date', '-created_at')[:8]
+
+    # ── Savings goals ────────────────────────────────────────────────────────
+    savings_goals = SavingsGoal.objects.filter(user=u)
+
+    context = {
+        'balance':              balance,
+        'total_income':         total_income,
+        'total_expense':        total_expense,
+        'month_income':         month_income,
+        'month_expense':        month_expense,
+        'month_savings':        month_savings,
+        'expense_by_category':  expense_by_category,
+        'months_labels':        json.dumps(months_labels),
+        'months_income':        json.dumps(months_income_data),
+        'months_expense':       json.dumps(months_expense_data),
+        'recent_transactions':  recent_transactions,
+        'savings_goals':        savings_goals,
+        'today':                today,
+    }
+    return render(request, 'money/list.html', context)
+
+
+@login_required
+def money_transactions(request):
     u        = request.user
     tx_type  = request.GET.get('type', '')
     category = request.GET.get('category', '')
-
     transactions = Transaction.objects.filter(user=u)
     if tx_type:
         transactions = transactions.filter(type=tx_type)
     if category:
         transactions = transactions.filter(category=category)
-
-    total_income  = Transaction.objects.filter(user=u, type='income').aggregate(t=Sum('amount'))['t'] or 0
-    total_expense = Transaction.objects.filter(user=u, type='expense').aggregate(t=Sum('amount'))['t'] or 0
-    balance       = total_income - total_expense
-
-    expense_by_category = (
-        Transaction.objects.filter(user=u, type='expense')
-        .values('category').annotate(total=Sum('amount')).order_by('-total')
-    )
-    income_by_category = (
-        Transaction.objects.filter(user=u, type='income')
-        .values('category').annotate(total=Sum('amount')).order_by('-total')
-    )
-
     context = {
-        'transactions':        transactions,
-        'total_income':        total_income,
-        'total_expense':       total_expense,
-        'balance':             balance,
-        'expense_by_category': list(expense_by_category),
-        'income_by_category':  list(income_by_category),
-        'filter_type':         tx_type,
-        'filter_category':     category,
-        'income_categories':   Transaction.INCOME_CATEGORIES,
-        'expense_categories':  Transaction.EXPENSE_CATEGORIES,
+        'transactions':      transactions,
+        'filter_type':       tx_type,
+        'filter_category':   category,
+        'income_categories': Transaction.INCOME_CATEGORIES,
+        'expense_categories': Transaction.EXPENSE_CATEGORIES,
     }
-    return render(request, 'money/list.html', context)
+    return render(request, 'money/transactions.html', context)
 
 
 @login_required
@@ -191,6 +231,50 @@ def money_delete(request, pk):
     if request.method == 'POST':
         tx.delete()
         messages.success(request, 'Transaction deleted.')
+    return redirect('money_list')
+
+
+@login_required
+def savings_goal_add(request):
+    form = SavingsGoalForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        goal = form.save(commit=False)
+        goal.user = request.user
+        goal.save()
+        messages.success(request, f'Savings goal "{goal.name}" created!')
+        return redirect('money_list')
+    return render(request, 'money/savings_goal_form.html', {'form': form, 'action': 'Add Goal'})
+
+
+@login_required
+def savings_goal_edit(request, pk):
+    goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+    form = SavingsGoalForm(request.POST or None, instance=goal)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, f'Goal "{goal.name}" updated.')
+        return redirect('money_list')
+    return render(request, 'money/savings_goal_form.html', {'form': form, 'action': 'Edit Goal'})
+
+
+@login_required
+def savings_goal_delete(request, pk):
+    goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+    if request.method == 'POST':
+        goal.delete()
+        messages.success(request, 'Savings goal deleted.')
+    return redirect('money_list')
+
+
+@login_required
+def savings_goal_add_amount(request, pk):
+    goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+    if request.method == 'POST':
+        form = SavingsGoalAddAmountForm(request.POST)
+        if form.is_valid():
+            goal.current_amount += form.cleaned_data['amount']
+            goal.save()
+            messages.success(request, f'Added to "{goal.name}"! Now at ¥{goal.current_amount:,.0f}.')
     return redirect('money_list')
 
 
@@ -411,7 +495,7 @@ def trips_add(request):
     return render(request, 'trips/form.html', {'form': form, 'action': 'Create Trip'})
 
 
-OPENWEATHER_KEY = os.environ.get('OPENWEATHER_KEY', '')
+OPENWEATHER_KEY = config('OPENWEATHER_KEY', default='')
 
 def _geocode(place_name):
     """Return (lat, lng) for a place name using Nominatim, or (None, None)."""
