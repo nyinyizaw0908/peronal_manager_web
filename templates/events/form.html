@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ action }}{% endblock %}
+{% block page_title %}{{ action }}{% endblock %}
+{% block nav_events %}active{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto">
+  <div class="card">
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+
+      <div>
+        <label class="form-label">Title *</label>
+        {{ form.title }}
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">Date *</label>
+          {{ form.date }}
+        </div>
+        <div>
+          <label class="form-label">Time <span class="text-slate-400 font-normal">(optional)</span></label>
+          {{ form.time }}
+        </div>
+      </div>
+
+      <div>
+        <label class="form-label">Location <span class="text-slate-400 font-normal">(optional)</span></label>
+        {{ form.location }}
+      </div>
+
+      <div>
+        <label class="form-label">Notes <span class="text-slate-400 font-normal">(optional)</span></label>
+        {{ form.notes }}
+      </div>
+
+      <div class="flex gap-3 pt-1">
+        <button type="submit" class="btn-primary">Save Event</button>
+        <a href="/events/" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

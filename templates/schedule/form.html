@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ action }}{% endblock %}
+{% block page_title %}{{ action }}{% endblock %}
+{% block nav_schedule %}active{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto">
+  <div class="card">
+    <form method="post" class="space-y-5">
+      {% csrf_token %}
+
+      <!-- Title -->
+      <div>
+        <label class="form-label">Title *</label>
+        {{ form.title }}
+        {% if form.title.errors %}<p class="text-red-500 text-xs mt-1">{{ form.title.errors.0 }}</p>{% endif %}
+      </div>
+
+      <!-- Date & Time -->
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="form-label">Date *</label>
+          {{ form.date }}
+          {% if form.date.errors %}<p class="text-red-500 text-xs mt-1">{{ form.date.errors.0 }}</p>{% endif %}
+        </div>
+        <div>
+          <label class="form-label">Time <span class="text-slate-400 font-normal">(optional)</span></label>
+          {{ form.time }}
+        </div>
+      </div>
+
+      <!-- Location -->
+      <div>
+        <label class="form-label">Location <span class="text-slate-400 font-normal">(optional)</span></label>
+        {{ form.location }}
+      </div>
+
+      <!-- Notes -->
+      <div>
+        <label class="form-label">Notes <span class="text-slate-400 font-normal">(optional)</span></label>
+        {{ form.notes }}
+      </div>
+
+      <!-- Buttons -->
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="btn-primary">Save Event</button>
+        <a href="/schedule/" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Auto-set today's date if empty
+  const dateInput = document.querySelector('input[name="date"]');
+  if (dateInput && !dateInput.value) {
+    dateInput.value = new Date().toISOString().split('T')[0];
+  }
+</script>
+{% endblock %}

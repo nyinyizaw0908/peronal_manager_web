@@ -1,0 +1,217 @@
+{% extends 'base.html' %}
+
+{% block title %}Schedule{% endblock %}
+{% block page_title %}Schedule Manager{% endblock %}
+{% block nav_schedule %}active{% endblock %}
+
+{% block content %}
+
+<!-- Stats Row -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+
+  <div class="card flex items-center gap-4">
+    <div class="w-12 h-12 bg-indigo-100 rounded-xl flex items-center justify-center">
+      <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+      </svg>
+    </div>
+    <div>
+      <p class="text-sm text-slate-500">Total Events</p>
+      <p class="text-2xl font-bold text-indigo-600">{{ total_events }}</p>
+    </div>
+  </div>
+
+  <div class="card flex items-center gap-4">
+    <div class="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center">
+      <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+    </div>
+    <div>
+      <p class="text-sm text-slate-500">Pending</p>
+      <p class="text-2xl font-bold text-amber-600">{{ pending_count }}</p>
+    </div>
+  </div>
+
+  <div class="card flex items-center gap-4">
+    <div class="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center">
+      <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+    </div>
+    <div>
+      <p class="text-sm text-slate-500">Completed</p>
+      <p class="text-2xl font-bold text-emerald-600">{{ done_count }}</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Filter + Add -->
+<div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+  <div class="flex gap-2">
+    <a href="/schedule/"
+       class="px-4 py-2 rounded-lg text-sm font-medium transition-all {% if not filter_status %}bg-indigo-600 text-white{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-50{% endif %}">
+      All
+    </a>
+    <a href="/schedule/?status=upcoming"
+       class="px-4 py-2 rounded-lg text-sm font-medium transition-all {% if filter_status == 'upcoming' %}bg-indigo-600 text-white{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-50{% endif %}">
+      Upcoming
+    </a>
+    <a href="/schedule/?status=done"
+       class="px-4 py-2 rounded-lg text-sm font-medium transition-all {% if filter_status == 'done' %}bg-indigo-600 text-white{% else %}bg-white text-slate-600 border border-slate-200 hover:bg-slate-50{% endif %}">
+      Completed
+    </a>
+  </div>
+  <a href="/schedule/add/" class="btn-primary">+ Add Event</a>
+</div>
+
+<!-- Events List -->
+<div class="space-y-3">
+  {% for event in events %}
+  <div class="card flex items-center gap-4 {% if event.done %}opacity-60{% endif %} hover:shadow-md transition-shadow">
+
+    <!-- Date badge -->
+    <div class="w-14 h-14 rounded-xl flex flex-col items-center justify-center shrink-0
+      {% if event.done %}bg-slate-100 text-slate-400
+      {% elif event.date < today %}bg-red-50 text-red-500
+      {% else %}bg-indigo-50 text-indigo-600{% endif %}">
+      <span class="text-lg font-bold leading-none">{{ event.date|date:"d" }}</span>
+      <span class="text-xs font-medium leading-none mt-0.5">{{ event.date|date:"M" }}</span>
+    </div>
+
+    <!-- Event info -->
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 flex-wrap">
+        <p class="font-semibold text-slate-800 {% if event.done %}line-through{% endif %}">{{ event.title }}</p>
+        {% if event.done %}
+          <span class="badge-done">Done</span>
+        {% elif event.date < today %}
+          <span class="inline-block bg-red-100 text-red-600 text-xs font-semibold px-2 py-1 rounded-full">Overdue</span>
+        {% else %}
+          <span class="badge-pending">Pending</span>
+        {% endif %}
+      </div>
+      <div class="flex items-center gap-3 mt-1 text-xs text-slate-400 flex-wrap">
+        {% if event.time %}
+          <span class="flex items-center gap-1">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            {{ event.time|time:"H:i" }}
+          </span>
+        {% endif %}
+        {% if event.location %}
+          <span class="flex items-center gap-1">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+            {{ event.location }}
+          </span>
+        {% endif %}
+        {% if event.notes %}
+          <span class="flex items-center gap-1">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+            </svg>
+            {{ event.notes|truncatechars:40 }}
+          </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Toggle done -->
+      <form method="post" action="/schedule/{{ event.pk }}/toggle/">
+        {% csrf_token %}
+        <button type="submit"
+          title="{% if event.done %}Mark as pending{% else %}Mark as done{% endif %}"
+          class="w-9 h-9 rounded-lg flex items-center justify-center transition-all
+            {% if event.done %}bg-slate-100 text-slate-400 hover:bg-amber-100 hover:text-amber-600
+            {% else %}bg-emerald-50 text-emerald-500 hover:bg-emerald-100{% endif %}">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+          </svg>
+        </button>
+      </form>
+
+      <!-- Edit -->
+      <a href="/schedule/{{ event.pk }}/edit/"
+         class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-500 hover:bg-indigo-100 flex items-center justify-center transition-all"
+         title="Edit">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+        </svg>
+      </a>
+
+      <!-- Delete -->
+      <button
+        onclick="openDeleteModal('{{ event.pk }}', '{{ event.title|escapejs }}')"
+        class="w-9 h-9 rounded-lg bg-red-50 text-red-400 hover:bg-red-100 hover:text-red-600 flex items-center justify-center transition-all"
+        title="Delete">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+        </svg>
+      </button>
+    </div>
+
+  </div>
+  {% empty %}
+  <div class="card text-center py-16">
+    <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+      <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+      </svg>
+    </div>
+    <p class="text-slate-500 font-medium">No events found.</p>
+    <a href="/schedule/add/" class="text-indigo-500 text-sm hover:underline mt-1 inline-block">Add your first event</a>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Delete Modal -->
+<div id="deleteModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeDeleteModal()"></div>
+  <div class="relative bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm mx-4 text-center">
+    <div class="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+      <svg class="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+      </svg>
+    </div>
+    <h3 class="text-lg font-semibold text-slate-800 mb-1">Delete Event?</h3>
+    <p class="text-sm text-slate-500 mb-6">You are about to delete:<br><span id="modalEventLabel" class="font-medium text-slate-700"></span></p>
+    <div class="flex justify-center gap-3">
+      <form id="deleteForm" method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn-danger">Yes, Delete</button>
+      </form>
+      <button onclick="closeDeleteModal()" class="btn-secondary">Cancel</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const deleteModal = document.getElementById('deleteModal');
+  const deleteForm  = document.getElementById('deleteForm');
+  const modalLabel  = document.getElementById('modalEventLabel');
+
+  function openDeleteModal(pk, label) {
+    deleteForm.action = `/schedule/${pk}/delete/`;
+    modalLabel.textContent = label;
+    deleteModal.classList.remove('hidden');
+  }
+
+  function closeDeleteModal() {
+    deleteModal.classList.add('hidden');
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDeleteModal();
+  });
+</script>
+{% endblock %}

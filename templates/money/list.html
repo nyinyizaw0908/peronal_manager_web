@@ -1,0 +1,237 @@
+{% extends 'base.html' %}
+
+{% block title %}Money Manager{% endblock %}
+{% block page_title %}Money Manager{% endblock %}
+{% block nav_money %}active{% endblock %}
+
+{% block fab %}
+<div class="fab-wrapper">
+  <span class="fab-tooltip">Add Transaction</span>
+  <a href="/money/add/" class="fab" title="Add Transaction">
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+    </svg>
+  </a>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<!-- Summary Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+
+  <div class="card flex items-center gap-4">
+    <div class="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center">
+      <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11l5-5m0 0l5 5m-5-5v12"/>
+      </svg>
+    </div>
+    <div>
+      <p class="text-sm text-slate-500">Total Income</p>
+      <p class="text-2xl font-bold text-emerald-600">¥{{ total_income|floatformat:2 }}</p>
+    </div>
+  </div>
+
+  <div class="card flex items-center gap-4">
+    <div class="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
+      <svg class="w-6 h-6 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 13l-5 5m0 0l-5-5m5 5V6"/>
+      </svg>
+    </div>
+    <div>
+      <p class="text-sm text-slate-500">Total Expenses</p>
+      <p class="text-2xl font-bold text-red-500">¥{{ total_expense|floatformat:2 }}</p>
+    </div>
+  </div>
+
+  <div class="card flex items-center gap-4">
+    <div class="w-12 h-12 {% if balance >= 0 %}bg-indigo-100{% else %}bg-orange-100{% endif %} rounded-xl flex items-center justify-center">
+      <svg class="w-6 h-6 {% if balance >= 0 %}text-indigo-600{% else %}text-orange-500{% endif %}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+    </div>
+    <div>
+      <p class="text-sm text-slate-500">Balance</p>
+      <p class="text-2xl font-bold {% if balance >= 0 %}text-indigo-600{% else %}text-orange-500{% endif %}">
+        {% if balance >= 0 %}+{% endif %}¥{{ balance|floatformat:2 }}
+      </p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Charts + Category Breakdown -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+  <div class="card">
+    <h3 class="font-semibold text-slate-700 mb-4">Expenses by Category</h3>
+    <canvas id="expenseChart" height="220"></canvas>
+  </div>
+  <div class="card">
+    <h3 class="font-semibold text-slate-700 mb-4">Income vs Expenses</h3>
+    <canvas id="incomeExpenseChart" height="220"></canvas>
+  </div>
+</div>
+
+<!-- Filters + Add button -->
+<div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+  <form method="get" class="flex items-center gap-3 flex-wrap">
+    <select name="type" class="form-input w-40" onchange="this.form.submit()">
+      <option value="">All Types</option>
+      <option value="income"  {% if filter_type == 'income'  %}selected{% endif %}>Income</option>
+      <option value="expense" {% if filter_type == 'expense' %}selected{% endif %}>Expense</option>
+    </select>
+    <select name="category" class="form-input w-44" onchange="this.form.submit()">
+      <option value="">All Categories</option>
+      {% for key, label in income_categories %}
+        <option value="{{ key }}" {% if filter_category == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+      {% for key, label in expense_categories %}
+        <option value="{{ key }}" {% if filter_category == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    {% if filter_type or filter_category %}
+      <a href="/money/" class="btn-secondary text-sm">Clear</a>
+    {% endif %}
+  </form>
+  <a href="/money/add/" class="btn-primary">+ Add Transaction</a>
+</div>
+
+<!-- Transactions Table -->
+<div class="card p-0 overflow-hidden">
+  <div class="overflow-x-auto">
+  <table class="w-full text-sm min-w-[540px]">
+    <thead class="bg-slate-50 border-b border-slate-100">
+      <tr>
+        <th class="text-left px-4 lg:px-6 py-3 text-slate-500 font-medium">Date</th>
+        <th class="text-left px-4 lg:px-6 py-3 text-slate-500 font-medium">Type</th>
+        <th class="text-left px-4 lg:px-6 py-3 text-slate-500 font-medium">Category</th>
+        <th class="text-left px-4 lg:px-6 py-3 text-slate-500 font-medium hidden sm:table-cell">Description</th>
+        <th class="text-right px-4 lg:px-6 py-3 text-slate-500 font-medium">Amount</th>
+        <th class="text-center px-4 lg:px-6 py-3 text-slate-500 font-medium">Action</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-50">
+      {% for tx in transactions %}
+      <tr class="hover:bg-slate-50 transition-colors">
+        <td class="px-4 lg:px-6 py-3 text-slate-600 whitespace-nowrap">{{ tx.date }}</td>
+        <td class="px-4 lg:px-6 py-3">
+          {% if tx.type == 'income' %}
+            <span class="badge-income">Income</span>
+          {% else %}
+            <span class="badge-expense">Expense</span>
+          {% endif %}
+        </td>
+        <td class="px-4 lg:px-6 py-3 text-slate-700">{{ tx.category }}</td>
+        <td class="px-4 lg:px-6 py-3 text-slate-500 hidden sm:table-cell">{{ tx.description|default:"-" }}</td>
+        <td class="px-4 lg:px-6 py-3 text-right font-semibold whitespace-nowrap {% if tx.type == 'income' %}text-emerald-600{% else %}text-red-500{% endif %}">
+          {% if tx.type == 'income' %}+{% else %}-{% endif %}¥{{ tx.amount|floatformat:2 }}
+        </td>
+        <td class="px-4 lg:px-6 py-3 text-center">
+          <div class="flex items-center justify-center gap-3">
+            <a href="/money/{{ tx.pk }}/edit/" class="text-indigo-400 hover:text-indigo-600 transition-colors text-xs font-medium">Edit</a>
+            <button
+              onclick="openDeleteModal('{{ tx.pk }}', '{{ tx.category }} — ¥{{ tx.amount|floatformat:2 }}')"
+              class="text-red-400 hover:text-red-600 transition-colors text-xs font-medium">
+              Delete
+            </button>
+          </div>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="6" class="px-6 py-12 text-center text-slate-400">
+          No transactions yet. <a href="/money/add/" class="text-indigo-500 hover:underline">Add one now.</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+  <!-- Backdrop -->
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeDeleteModal()"></div>
+  <!-- Modal box -->
+  <div class="relative bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm mx-4 text-center">
+    <div class="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+      <svg class="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+      </svg>
+    </div>
+    <h3 class="text-lg font-semibold text-slate-800 mb-1">Delete Transaction?</h3>
+    <p class="text-sm text-slate-500 mb-6">You are about to delete:<br><span id="modalTxLabel" class="font-medium text-slate-700"></span></p>
+    <div class="flex justify-center gap-3">
+      <form id="deleteForm" method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn-danger">Yes, Delete</button>
+      </form>
+      <button onclick="closeDeleteModal()" class="btn-secondary">Cancel</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Expense by Category Doughnut Chart
+  const expenseData = {
+    labels: [{% for item in expense_by_category %}'{{ item.category }}',{% endfor %}],
+    datasets: [{
+      data: [{% for item in expense_by_category %}{{ item.total }},{% endfor %}],
+      backgroundColor: ['#6366F1','#10B981','#F59E0B','#EF4444','#3B82F6','#8B5CF6','#EC4899','#14B8A6','#F97316','#64748B'],
+      borderWidth: 2,
+      borderColor: '#fff',
+    }]
+  };
+  new Chart(document.getElementById('expenseChart'), {
+    type: 'doughnut',
+    data: expenseData,
+    options: { plugins: { legend: { position: 'bottom' } }, cutout: '65%' }
+  });
+
+  // Income vs Expense Bar Chart
+  new Chart(document.getElementById('incomeExpenseChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Income', 'Expenses'],
+      datasets: [{
+        data: [{{ total_income }}, {{ total_expense }}],
+        backgroundColor: ['#10B981', '#EF4444'],
+        borderRadius: 8,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+    }
+  });
+
+  // Dynamic category filter based on type
+  const typeSelect = document.querySelector('select[name="type"]');
+  const incomeCategories = [{% for key, label in income_categories %}{value:'{{ key }}', label:'{{ label }}'},{% endfor %}];
+  const expenseCategories = [{% for key, label in expense_categories %}{value:'{{ key }}', label:'{{ label }}'},{% endfor %}];
+
+  // Delete modal
+  const deleteModal = document.getElementById('deleteModal');
+  const deleteForm  = document.getElementById('deleteForm');
+  const modalLabel  = document.getElementById('modalTxLabel');
+
+  function openDeleteModal(pk, label) {
+    deleteForm.action = `/money/${pk}/delete/`;
+    modalLabel.textContent = label;
+    deleteModal.classList.remove('hidden');
+  }
+
+  function closeDeleteModal() {
+    deleteModal.classList.add('hidden');
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDeleteModal();
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Edit Shift{% endblock %}
+{% block page_title %}Edit Shift{% endblock %}
+{% block nav_schedule %}active{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto">
+  <div class="card">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-4 h-4 rounded-full" style="background:{{ shift.color }}"></div>
+      <h3 class="font-semibold text-slate-700">{{ shift.label }} — {{ shift.date }}</h3>
+    </div>
+
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="dates" value="{{ shift.date }}">
+
+      <div>
+        <label class="form-label">Shift Label *</label>
+        <input type="text" name="label" value="{{ shift.label }}" class="form-input" required>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">Start Time *</label>
+          <input type="time" name="start_time" value="{{ shift.start_time|time:'H:i' }}" class="form-input" required>
+        </div>
+        <div>
+          <label class="form-label">End Time *</label>
+          <input type="time" name="end_time" value="{{ shift.end_time|time:'H:i' }}" class="form-input" required>
+        </div>
+      </div>
+
+      <div>
+        <label class="form-label">Color</label>
+        <div class="flex items-center gap-2 flex-wrap mt-1">
+          {% for hex, name in colors %}
+            <button type="button"
+                    class="color-swatch {% if hex == shift.color %}active{% endif %}"
+                    style="background:{{ hex }}"
+                    data-color="{{ hex }}"
+                    onclick="selectColor(this)"
+                    title="{{ name }}">
+            </button>
+          {% endfor %}
+        </div>
+        <input type="hidden" name="color" id="selectedColor" value="{{ shift.color }}">
+      </div>
+
+      <div>
+        <label class="form-label">Notes <span class="text-slate-400 font-normal">(optional)</span></label>
+        <textarea name="notes" class="form-input" rows="2">{{ shift.notes }}</textarea>
+      </div>
+
+      <div class="flex gap-3 pt-1">
+        <button type="submit" class="btn-primary">Save Changes</button>
+        <a href="/schedule/?year={{ shift.date.year }}&month={{ shift.date.month }}" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function selectColor(btn) {
+    document.querySelectorAll('.color-swatch').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('selectedColor').value = btn.dataset.color;
+  }
+</script>
+{% endblock %}

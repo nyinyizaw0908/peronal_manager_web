@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ action }}{% endblock %}
+{% block page_title %}{{ action }}{% endblock %}
+{% block nav_money %}active{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto">
+  <div class="card">
+    <form method="post" class="space-y-5">
+      {% csrf_token %}
+
+      <!-- Type -->
+      <div>
+        <label class="form-label">Type *</label>
+        {{ form.type }}
+        {% if form.type.errors %}<p class="text-red-500 text-xs mt-1">{{ form.type.errors.0 }}</p>{% endif %}
+      </div>
+
+      <!-- Amount -->
+      <div>
+        <label class="form-label">Amount *</label>
+        <div class="relative">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">¥</span>
+          <input type="number" name="amount" step="0.01" min="0.01" placeholder="0.00"
+            class="form-input pl-7"
+            value="{{ form.amount.value|default:'' }}">
+        </div>
+        {% if form.amount.errors %}<p class="text-red-500 text-xs mt-1">{{ form.amount.errors.0 }}</p>{% endif %}
+      </div>
+
+      <!-- Category -->
+      <div>
+        <label class="form-label">Category *</label>
+        <select name="category" id="id_category" class="form-input">
+          <option value="">Select a category</option>
+          <optgroup label="Income" id="income-group">
+            {% for key, label in form.fields.category.choices %}
+              {% if key in 'Salary,Freelance,Investment,Gift,Refund' or key == 'Other' %}
+                <option value="{{ key }}" {% if form.category.value == key %}selected{% endif %}>{{ label }}</option>
+              {% endif %}
+            {% endfor %}
+          </optgroup>
+          <optgroup label="Expense" id="expense-group">
+            {% for key, label in form.fields.category.choices %}
+              {% if key in 'Food,Transport,Housing,Health,Entertainment,Shopping,Education,Travel,Utilities' or key == 'Other' %}
+                <option value="{{ key }}" {% if form.category.value == key %}selected{% endif %}>{{ label }}</option>
+              {% endif %}
+            {% endfor %}
+          </optgroup>
+        </select>
+        {% if form.category.errors %}<p class="text-red-500 text-xs mt-1">{{ form.category.errors.0 }}</p>{% endif %}
+      </div>
+
+      <!-- Description -->
+      <div>
+        <label class="form-label">Description</label>
+        {{ form.description }}
+      </div>
+
+      <!-- Date -->
+      <div>
+        <label class="form-label">Date *</label>
+        {{ form.date }}
+        {% if form.date.errors %}<p class="text-red-500 text-xs mt-1">{{ form.date.errors.0 }}</p>{% endif %}
+      </div>
+
+      <!-- Buttons -->
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="btn-primary">Save Transaction</button>
+        <a href="/money/" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Auto-set today's date
+  const dateInput = document.querySelector('input[name="date"]');
+  if (dateInput && !dateInput.value) {
+    dateInput.value = new Date().toISOString().split('T')[0];
+  }
+
+  // Show/hide category groups based on type
+  const typeSelect = document.getElementById('id_type');
+  const incomeGroup  = document.getElementById('income-group');
+  const expenseGroup = document.getElementById('expense-group');
+  const categorySelect = document.getElementById('id_category');
+
+  function updateCategories() {
+    const val = typeSelect.value;
+    incomeGroup.style.display  = val === 'expense' ? 'none' : '';
+    expenseGroup.style.display = val === 'income'  ? 'none' : '';
+    categorySelect.value = '';
+  }
+
+  typeSelect.addEventListener('change', updateCategories);
+  updateCategories();
+</script>
+{% endblock %}

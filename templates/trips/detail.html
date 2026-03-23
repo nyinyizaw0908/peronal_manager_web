@@ -1,0 +1,938 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ trip.name }}{% endblock %}
+{% block page_title %}{{ trip.name }}{% endblock %}
+{% block nav_trips %}active{% endblock %}
+
+{% block content %}
+
+<!-- Trip Header Card -->
+<div class="card mb-6" style="">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <div class="flex items-center gap-2 mb-1">
+        <h2 class="text-xl font-bold text-slate-800">{{ trip.name }}</h2>
+        {% if trip.start_date > today %}
+          <span class="badge-pending">Upcoming</span>
+        {% else %}
+          <span class="badge-done">Past</span>
+        {% endif %}
+      </div>
+      <div class="flex items-center gap-1 text-slate-500 text-sm">
+        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        {{ trip.destination }}
+      </div>
+      <div class="flex items-center gap-1 text-slate-500 text-sm mt-1">
+        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        {{ trip.start_date|date:"M d" }} – {{ trip.end_date|date:"M d, Y" }}
+        <span class="text-slate-300 mx-1">·</span>
+        {{ trip.start_date|timeuntil:trip.end_date }}
+      </div>
+      {% if trip.notes %}
+      <p class="text-sm text-slate-400 italic mt-2">{{ trip.notes }}</p>
+      {% endif %}
+    </div>
+
+    <!-- Owner actions -->
+    {% if is_owner %}
+    <div class="flex items-center gap-2">
+      <form method="post" action="/trips/{{ trip.pk }}/toggle-share/">
+        {% csrf_token %}
+        <button type="submit"
+          class="text-sm px-3 py-1.5 rounded-lg font-medium transition
+            {% if trip.is_shared %}bg-green-100 text-green-700 hover:bg-green-200{% else %}bg-slate-100 text-slate-500 hover:bg-slate-200{% endif %}">
+          {% if trip.is_shared %}
+            Shared — click to make private
+          {% else %}
+            Private — click to share
+          {% endif %}
+        </button>
+      </form>
+    </div>
+    {% endif %}
+
+    <!-- Member actions -->
+    {% if is_member and not is_owner %}
+    <form method="post" action="/trips/{{ trip.pk }}/leave/">
+      {% csrf_token %}
+      <button type="submit"
+        class="text-sm px-3 py-1.5 rounded-lg font-medium transition bg-red-50 text-red-500 hover:bg-red-100"
+        onclick="return confirm('Are you sure you want to leave this trip?')">
+        Leave Trip
+      </button>
+    </form>
+    {% endif %}
+
+    <!-- Budget Summary -->
+    <div class="bg-slate-50 rounded-xl px-5 py-4 min-w-[200px]">
+      <p class="text-xs text-slate-400 font-semibold uppercase tracking-wide mb-3">Budget</p>
+      <div class="space-y-1.5">
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-500">Total Budget</span>
+          <span class="font-semibold text-slate-700">¥{{ trip.budget|floatformat:0 }}</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-500">Planned Cost</span>
+          <span class="font-semibold text-indigo-600">¥{{ trip.total_planned_cost|floatformat:0 }}</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-500">Spent (done)</span>
+          <span class="font-semibold text-emerald-600">¥{{ trip.total_spent|floatformat:0 }}</span>
+        </div>
+        <div class="border-t border-slate-200 pt-1.5 flex justify-between text-sm">
+          <span class="text-slate-500">Remaining</span>
+          <span class="font-bold {% if remaining < 0 %}text-red-500{% else %}text-slate-700{% endif %}">
+            ¥{{ remaining|floatformat:0 }}
+          </span>
+        </div>
+      </div>
+      {% if trip.budget > 0 %}
+        {% widthratio trip.total_planned_cost trip.budget 100 as pct %}
+        <div class="mt-3">
+          <div class="w-full bg-slate-200 rounded-full h-1.5">
+            <div class="h-1.5 rounded-full {% if pct > 100 %}bg-red-400{% elif pct > 75 %}bg-amber-400{% else %}bg-indigo-400{% endif %}"
+                 style="width: min({{ pct }}%, 100%)"></div>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">{{ pct }}% of budget used</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Members Panel -->
+<div class="card mb-6">
+  <div class="flex flex-wrap items-start gap-6">
+
+    <!-- Member list -->
+    <div class="flex-1 min-w-0">
+      <p class="text-xs text-slate-400 font-semibold uppercase tracking-wide mb-3">Trip Members</p>
+      <div class="flex flex-wrap gap-2 items-center">
+
+        <!-- Owner -->
+        <div class="flex items-center gap-1.5 bg-indigo-50 rounded-full px-3 py-1">
+          <div class="w-5 h-5 bg-indigo-600 rounded-full flex items-center justify-center shrink-0">
+            <span class="text-white text-xs font-bold">{{ trip.owner.username|first|upper }}</span>
+          </div>
+          <span class="text-sm text-indigo-700 font-semibold">{{ trip.owner.username }}</span>
+          <span class="text-xs text-indigo-400 ml-1">Owner</span>
+        </div>
+
+        <!-- Members -->
+        {% for member in members %}
+        <div class="flex items-center gap-1.5 bg-slate-100 rounded-full px-3 py-1">
+          <div class="w-5 h-5 bg-slate-400 rounded-full flex items-center justify-center shrink-0">
+            <span class="text-white text-xs font-bold">{{ member.username|first|upper }}</span>
+          </div>
+          <span class="text-sm text-slate-600 font-medium">{{ member.username }}</span>
+          {% if is_owner %}
+          <form method="post" action="/trips/{{ trip.pk }}/member/{{ member.pk }}/remove/" class="ml-1">
+            {% csrf_token %}
+            <button type="submit" class="text-slate-300 hover:text-red-400 transition" title="Remove">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </form>
+          {% endif %}
+        </div>
+        {% empty %}
+        {% if not is_owner %}
+        <span class="text-xs text-slate-400 italic">No other members</span>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Add member (owner only) -->
+    {% if is_owner %}
+    <form method="post" action="/trips/{{ trip.pk }}/member/add/" class="flex items-end gap-2 shrink-0">
+      {% csrf_token %}
+      <div>
+        <label class="form-label">Add member by username</label>
+        <input type="text" name="username" required
+               class="form-input" placeholder="e.g. alice" style="width:180px">
+      </div>
+      <button type="submit" class="btn-primary whitespace-nowrap">Add</button>
+    </form>
+    {% endif %}
+
+  </div>
+</div>
+
+<!-- Weather + Country Info -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+
+  <!-- Weather Card -->
+  <div class="card">
+    <h3 class="font-semibold text-sky-600 mb-4 flex items-center gap-2">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+      </svg>
+      Weather Forecast
+      <span class="text-xs text-slate-400 font-normal ml-1">{{ trip.destination|truncatechars:30 }}</span>
+    </h3>
+    {% if weather %}
+    <div class="flex gap-3 overflow-x-auto pb-1">
+      {% for w in weather %}
+      <div class="flex flex-col items-center bg-sky-50 rounded-xl px-4 py-3 min-w-[80px] shrink-0">
+        <p class="text-xs text-slate-500 font-semibold">{{ w.dt_txt|slice:":10" }}</p>
+        <img src="https://openweathermap.org/img/wn/{{ w.weather.0.icon }}.png"
+             alt="{{ w.weather.0.description }}" class="w-10 h-10 my-1">
+        <p class="text-base font-bold text-slate-700">{{ w.main.temp|floatformat:0 }}°C</p>
+        <p class="text-xs text-slate-400 capitalize text-center">{{ w.weather.0.description }}</p>
+        <p class="text-xs text-sky-500 mt-1">💧 {{ w.main.humidity }}%</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-400 text-center py-4">Weather forecast not available for this destination.</p>
+    {% endif %}
+  </div>
+
+  <!-- Country Info Card -->
+  {% if country_info %}
+  <div class="card">
+    <h3 class="font-semibold text-emerald-600 mb-4 flex items-center gap-2">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+      </svg>
+      Country Info
+    </h3>
+    <div class="flex items-start gap-4">
+      {% if country_info.flag %}
+      <img src="{{ country_info.flag }}" alt="{{ country_info.name }} flag"
+           class="w-16 h-10 object-cover rounded shadow shrink-0">
+      {% endif %}
+      <div class="flex-1 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Country</p>
+          <p class="font-semibold text-slate-700">{{ country_info.name }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Capital</p>
+          <p class="font-semibold text-slate-700">{{ country_info.capital }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Currency</p>
+          <p class="font-semibold text-slate-700">{{ country_info.symbols }} {{ country_info.currencies }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Language</p>
+          <p class="font-semibold text-slate-700">{{ country_info.languages }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Timezone</p>
+          <p class="font-semibold text-slate-700">{{ country_info.timezone }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Calling Code</p>
+          <p class="font-semibold text-slate-700">{{ country_info.calling }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Population</p>
+          <p class="font-semibold text-slate-700">{{ country_info.population }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wide">Region</p>
+          <p class="font-semibold text-slate-700">{{ country_info.region }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="card flex items-center justify-center">
+    <p class="text-sm text-slate-400">Country info not available.</p>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Tab Bar -->
+<div class="flex gap-1 mb-6 bg-slate-100 rounded-xl p-1 overflow-x-auto">
+  <button onclick="switchTab('timetable')" id="tab-timetable"
+          class="tab-btn flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+    <span class="w-5 h-5 rounded-full bg-rose-500 text-white text-xs flex items-center justify-center font-bold">{{ timetable_count }}</span>
+    Timetable
+  </button>
+  <button onclick="switchTab('activities')" id="tab-activities"
+          class="tab-btn flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+    <span class="w-5 h-5 rounded-full bg-teal-500 text-white text-xs flex items-center justify-center font-bold">{{ activities|length }}</span>
+    Activities
+  </button>
+  <button onclick="switchTab('bookings')" id="tab-bookings"
+          class="tab-btn flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+    <span class="w-5 h-5 rounded-full bg-sky-500 text-white text-xs flex items-center justify-center font-bold">{{ bookings|length }}</span>
+    Bookings
+  </button>
+  <button onclick="switchTab('places')" id="tab-places"
+          class="tab-btn flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+    <span class="w-5 h-5 rounded-full bg-violet-500 text-white text-xs flex items-center justify-center font-bold">{{ places|length }}</span>
+    Places
+  </button>
+  <button onclick="switchTab('photos')" id="tab-photos"
+          class="tab-btn flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+    <span class="w-5 h-5 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-bold">{{ photos|length }}</span>
+    Photos
+  </button>
+</div>
+
+<!-- ═══════════════ TAB: Timetable ═══════════════ -->
+<div id="panel-timetable" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 space-y-6">
+
+    {% if timetable_by_day %}
+      {% for day, items in timetable_by_day.items %}
+      <div class="card">
+        <!-- Day Header -->
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 bg-rose-500 rounded-xl flex flex-col items-center justify-center shrink-0">
+            <span class="text-white text-xs font-bold leading-none">{{ day|date:"d" }}</span>
+            <span class="text-rose-200 text-xs leading-none">{{ day|date:"M" }}</span>
+          </div>
+          <div>
+            <p class="font-bold text-slate-700">{{ day|date:"l" }}</p>
+            <p class="text-xs text-slate-400">{{ day|date:"N j, Y" }}</p>
+          </div>
+        </div>
+
+        <!-- Timeline items -->
+        <div class="relative pl-6 border-l-2 border-rose-100 space-y-4">
+          {% for item in items %}
+          <div class="relative">
+            <!-- Dot -->
+            <div class="absolute -left-[1.4rem] top-1 w-3 h-3 rounded-full bg-rose-400 border-2 border-white"></div>
+
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex-1 min-w-0">
+                <!-- Time -->
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="text-xs font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded-full">
+                    {{ item.start_time|time:"H:i" }}{% if item.end_time %} – {{ item.end_time|time:"H:i" }}{% endif %}
+                  </span>
+                  {% if item.cost > 0 %}
+                  <span class="text-xs text-slate-400">¥{{ item.cost|floatformat:0 }}</span>
+                  {% endif %}
+                </div>
+                <!-- Title -->
+                <p class="text-sm font-semibold text-slate-700">{{ item.title }}</p>
+                <!-- Location -->
+                {% if item.location %}
+                <p class="text-xs text-slate-400 mt-0.5 flex items-center gap-1">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                  </svg>
+                  {{ item.location }}
+                </p>
+                {% endif %}
+                <!-- Notes -->
+                {% if item.notes %}
+                <p class="text-xs text-slate-400 italic mt-0.5">{{ item.notes }}</p>
+                {% endif %}
+              </div>
+              <!-- Edit & Delete -->
+              {% if is_owner or is_member %}
+              <div class="flex items-center gap-1 shrink-0 mt-1">
+                <button onclick="openTimetableEditModal({{ item.pk }}, '{{ item.date|date:'Y-m-d' }}', '{{ item.start_time|time:'H:i' }}', '{{ item.end_time|time:'H:i'|default:'' }}', '{{ item.title|escapejs }}', '{{ item.location|escapejs }}', '{{ item.notes|escapejs }}', '{{ item.cost }}')"
+                        class="text-slate-300 hover:text-indigo-500 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                  </svg>
+                </button>
+                <button onclick="openDeleteModal('timetable', {{ item.pk }}, '{{ item.title|escapejs }}')"
+                        class="text-slate-300 hover:text-red-400 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="card text-center py-10">
+      <svg class="w-10 h-10 text-slate-200 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      <p class="text-slate-400 text-sm">No timetable yet. Add your first schedule item →</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Add form -->
+  <div class="lg:col-span-1">
+    {% if is_owner or is_member %}
+    <div class="card sticky top-6">
+      <h3 class="font-semibold text-slate-700 mb-4">Add Schedule Item</h3>
+      <form method="post" action="/trips/{{ trip.pk }}/timetable/add/" class="space-y-3">
+        {% csrf_token %}
+        <div><label class="form-label">Date *</label>{{ timetable_form.date }}</div>
+        <div><label class="form-label">Start Time *</label>{{ timetable_form.start_time }}</div>
+        <div><label class="form-label">End Time</label>{{ timetable_form.end_time }}</div>
+        <div><label class="form-label">What to do *</label>{{ timetable_form.title }}</div>
+        <div><label class="form-label">Location</label>{{ timetable_form.location }}</div>
+        <div><label class="form-label">Notes</label>{{ timetable_form.notes }}</div>
+        <div><label class="form-label">Cost (¥)</label>{{ timetable_form.cost }}</div>
+        <button type="submit" class="btn-primary w-full text-center">Add to Schedule</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ═══════════════ TAB: Activities ═══════════════ -->
+<div id="panel-activities" class="tab-panel grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2">
+    <div class="card">
+      <h3 class="font-semibold text-teal-600 mb-4">Activities</h3>
+      {% if activities %}
+      <div class="divide-y divide-slate-50">
+        {% for activity in activities %}
+        <div class="flex items-center gap-3 py-3 {% if activity.done %}opacity-60{% endif %}">
+          <form method="post" action="/trips/activity/{{ activity.pk }}/toggle/">
+            {% csrf_token %}
+            <button type="submit"
+                    class="w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition
+                      {% if activity.done %}bg-teal-500 border-teal-500 text-white{% else %}border-slate-300 hover:border-teal-400{% endif %}">
+              {% if activity.done %}
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                </svg>
+              {% endif %}
+            </button>
+          </form>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-medium text-slate-700 {% if activity.done %}line-through{% endif %}">{{ activity.activity }}</p>
+            <p class="text-xs text-slate-400 mt-0.5">{{ activity.day }}</p>
+          </div>
+          <span class="text-sm font-semibold text-teal-600 shrink-0">¥{{ activity.cost|floatformat:0 }}</span>
+          <button onclick="openDeleteModal('activity', {{ activity.pk }}, '{{ activity.activity|escapejs }}')"
+                  class="text-slate-300 hover:text-red-400 transition shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="flex justify-between items-center pt-3 mt-3 border-t border-slate-100">
+        <span class="text-xs text-slate-400">{{ activities|length }} activit{{ activities|length|pluralize:"y,ies" }}</span>
+        <span class="text-sm font-bold text-slate-700">Total: ¥{{ trip.total_planned_cost|floatformat:0 }}</span>
+      </div>
+      {% else %}
+      <p class="text-slate-400 text-sm text-center py-8">No activities yet. Add your first one →</p>
+      {% endif %}
+    </div>
+  </div>
+  <div class="lg:col-span-1">
+    <div class="card sticky top-6">
+      <h3 class="font-semibold text-slate-700 mb-4">Add Activity</h3>
+      <form method="post" action="/trips/{{ trip.pk }}/" class="space-y-3">
+        {% csrf_token %}
+        <div><label class="form-label">Day *</label>{{ activity_form.day }}</div>
+        <div><label class="form-label">Activity *</label>{{ activity_form.activity }}</div>
+        <div><label class="form-label">Cost (¥)</label>{{ activity_form.cost }}</div>
+        <button type="submit" class="btn-primary w-full text-center">Add Activity</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB: Bookings ═══════════════ -->
+<div id="panel-bookings" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2">
+    <div class="card">
+      <h3 class="font-semibold text-sky-600 mb-4">Bookings</h3>
+      {% if bookings %}
+      <div class="divide-y divide-slate-50">
+        {% for b in bookings %}
+        <div class="py-3 flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 flex-1 min-w-0">
+            <span class="shrink-0 mt-0.5 text-xs font-semibold px-2 py-0.5 rounded-full
+              {% if b.type == 'Hotel' %}bg-indigo-100 text-indigo-700
+              {% elif b.type == 'Flight' %}bg-sky-100 text-sky-700
+              {% elif b.type == 'Car' %}bg-emerald-100 text-emerald-700
+              {% elif b.type == 'Restaurant' %}bg-orange-100 text-orange-700
+              {% else %}bg-slate-100 text-slate-600{% endif %}">
+              {{ b.type }}
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-700">{{ b.name }}</p>
+              {% if b.check_in or b.check_out %}
+              <p class="text-xs text-slate-500 mt-0.5">
+                {% if b.check_in %}{{ b.check_in|date:"M d" }}{% endif %}
+                {% if b.check_in and b.check_out %} – {% endif %}
+                {% if b.check_out %}{{ b.check_out|date:"M d, Y" }}{% endif %}
+              </p>
+              {% endif %}
+              {% if b.confirmation_no %}<p class="text-xs text-slate-400 mt-0.5">Ref: {{ b.confirmation_no }}</p>{% endif %}
+              {% if b.notes %}<p class="text-xs text-slate-400 italic mt-0.5">{{ b.notes }}</p>{% endif %}
+            </div>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            {% if b.price > 0 %}
+            <span class="text-sm font-semibold text-sky-600">¥{{ b.price|floatformat:0 }}</span>
+            {% endif %}
+            <button onclick="openDeleteModal('booking', {{ b.pk }}, '{{ b.name|escapejs }}')"
+                    class="text-slate-300 hover:text-red-400 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-slate-400 text-sm text-center py-8">No bookings yet. Add hotels, flights and more →</p>
+      {% endif %}
+    </div>
+  </div>
+  <div class="lg:col-span-1">
+    <div class="card sticky top-6">
+      <h3 class="font-semibold text-slate-700 mb-4">Add Booking</h3>
+      <form method="post" action="/trips/{{ trip.pk }}/booking/add/" class="space-y-3">
+        {% csrf_token %}
+        <div><label class="form-label">Type *</label>{{ booking_form.type }}</div>
+        <div><label class="form-label">Name *</label>{{ booking_form.name }}</div>
+        <div><label class="form-label">Check-in / Date</label>{{ booking_form.check_in }}</div>
+        <div><label class="form-label">Check-out</label>{{ booking_form.check_out }}</div>
+        <div><label class="form-label">Confirmation No.</label>{{ booking_form.confirmation_no }}</div>
+        <div><label class="form-label">Price (¥)</label>{{ booking_form.price }}</div>
+        <div><label class="form-label">Notes</label>{{ booking_form.notes }}</div>
+        <button type="submit" class="btn-primary w-full text-center">Add Booking</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB: Places ═══════════════ -->
+<div id="panel-places" class="tab-panel hidden space-y-6">
+
+  <!-- Map -->
+  {% if places_json != '[]' %}
+  <div class="card p-0 overflow-hidden">
+    <div id="trip-map" style="height:380px; width:100%;"></div>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2">
+      <div class="card">
+        <h3 class="font-semibold text-violet-600 mb-4">Places to Visit</h3>
+        {% if places %}
+        <div class="divide-y divide-slate-50">
+          {% for place in places %}
+          <div class="flex items-start gap-3 py-3 {% if place.done %}opacity-60{% endif %}">
+            <form method="post" action="/trips/place/{{ place.pk }}/toggle/">
+              {% csrf_token %}
+              <button type="submit"
+                      class="w-5 h-5 mt-0.5 rounded border-2 flex items-center justify-center shrink-0 transition
+                        {% if place.done %}bg-violet-500 border-violet-500 text-white{% else %}border-slate-300 hover:border-violet-400{% endif %}">
+                {% if place.done %}
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                  </svg>
+                {% endif %}
+              </button>
+            </form>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold text-slate-700 {% if place.done %}line-through{% endif %}">{{ place.name }}</p>
+              {% if place.notes %}<p class="text-xs text-slate-400 mt-0.5 italic">{{ place.notes }}</p>{% endif %}
+              {% if place.lat %}
+              <p class="text-xs text-violet-400 mt-0.5">📍 {{ place.lat|floatformat:4 }}, {{ place.lng|floatformat:4 }}</p>
+              {% endif %}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              {% if place.map_url %}
+              <a href="{{ place.map_url }}" target="_blank" rel="noopener"
+                 class="text-xs text-violet-600 hover:text-violet-700 font-medium flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                Map
+              </a>
+              {% endif %}
+              <button onclick="openDeleteModal('place', {{ place.pk }}, '{{ place.name|escapejs }}')"
+                      class="text-slate-300 hover:text-red-400 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="text-xs text-slate-400 pt-3 mt-3 border-t border-slate-100">{{ places|length }} place{{ places|length|pluralize }}</p>
+        {% else %}
+        <p class="text-slate-400 text-sm text-center py-8">No places added yet. Add some spots to visit →</p>
+        {% endif %}
+      </div>
+    </div>
+    <div class="lg:col-span-1">
+      <div class="card sticky top-6">
+        <h3 class="font-semibold text-slate-700 mb-4">Add Place</h3>
+        <p class="text-xs text-slate-400 mb-3">Map pin will be added automatically.</p>
+        <form method="post" action="/trips/{{ trip.pk }}/place/add/" class="space-y-3">
+          {% csrf_token %}
+          <div><label class="form-label">Place Name *</label>{{ place_form.name }}</div>
+          <div><label class="form-label">Notes</label>{{ place_form.notes }}</div>
+          <div><label class="form-label">Google Maps URL</label>{{ place_form.map_url }}</div>
+          <button type="submit" class="btn-primary w-full text-center">Add Place</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB: Photos ═══════════════ -->
+<div id="panel-photos" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2">
+    <div class="card">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-amber-600">Photos</h3>
+        <a href="/trips/{{ trip.pk }}/photos/"
+           class="text-xs text-amber-600 hover:text-amber-700 font-medium flex items-center gap-1">
+          View all
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+          </svg>
+        </a>
+      </div>
+      {% if photos %}
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {% for photo in photos %}
+        <div class="group relative rounded-xl overflow-hidden bg-slate-100 cursor-pointer" style="aspect-ratio:1"
+             onclick="openLightbox({{ forloop.index0 }})">
+          <img src="{{ photo.image.url }}" alt="{{ photo.caption }}"
+               class="w-full h-full object-cover transition duration-200 group-hover:scale-105">
+          <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition duration-200 flex flex-col items-end justify-between p-2">
+            {% if is_owner or photo.uploaded_by == request.user %}
+            <button onclick="event.stopPropagation(); openDeleteModal('photo', {{ photo.pk }}, '{{ photo.caption|default:'this photo'|escapejs }}')"
+                    class="opacity-0 group-hover:opacity-100 transition w-7 h-7 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+            {% else %}
+            <span></span>
+            {% endif %}
+            <div class="opacity-0 group-hover:opacity-100 transition w-full">
+              {% if photo.caption %}
+              <p class="text-white text-xs font-medium truncate">{{ photo.caption }}</p>
+              {% endif %}
+              {% if photo.uploaded_by %}
+              <p class="text-white/70 text-xs">by {{ photo.uploaded_by.username }}</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="text-xs text-slate-400 mt-3">{{ photos|length }} photo{{ photos|length|pluralize }}</p>
+      {% else %}
+      <p class="text-slate-400 text-sm text-center py-8">No photos yet. Be the first to upload a memory!</p>
+      {% endif %}
+    </div>
+  </div>
+  <div class="lg:col-span-1">
+    {% if is_owner or is_member %}
+    <div class="card sticky top-6">
+      <h3 class="font-semibold text-slate-700 mb-4">Upload Photo</h3>
+      <form method="post" action="/trips/{{ trip.pk }}/photo/add/" enctype="multipart/form-data" class="space-y-3">
+        {% csrf_token %}
+        <div><label class="form-label">Photo *</label>{{ photo_form.image }}</div>
+        <div><label class="form-label">Caption</label>{{ photo_form.caption }}</div>
+        <button type="submit" class="btn-primary w-full text-center">Upload Photo</button>
+      </form>
+    </div>
+    {% else %}
+    <div class="card text-center py-8">
+      <p class="text-slate-400 text-sm">Join this trip to upload photos.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Shared Delete Modal -->
+<div id="deleteModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeDeleteModal()"></div>
+  <div class="relative bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm mx-4 text-center">
+    <div class="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+      <svg class="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+      </svg>
+    </div>
+    <h3 class="text-lg font-semibold text-slate-800 mb-2">Delete this item?</h3>
+    <p class="text-sm text-slate-500 mb-6" id="deleteModalText"></p>
+    <div class="flex justify-center gap-3">
+      <form id="deleteModalForm" method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn-danger">Yes, Delete</button>
+      </form>
+      <button onclick="closeDeleteModal()" class="btn-secondary">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ Timetable Edit Modal ═══ -->
+<div id="timetableEditModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeTimetableEditModal()"></div>
+  <div class="relative bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md mx-4">
+    <div class="flex items-center justify-between mb-5">
+      <h3 class="text-lg font-semibold text-slate-800">Edit Timetable Item</h3>
+      <button onclick="closeTimetableEditModal()" class="text-slate-400 hover:text-slate-600">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <form id="timetableEditForm" method="post" class="space-y-3">
+      {% csrf_token %}
+      <div>
+        <label class="form-label">Date *</label>
+        <input type="date" name="date" id="edit_date" class="form-input" required>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">Start Time *</label>
+          <input type="time" name="start_time" id="edit_start_time" class="form-input" required>
+        </div>
+        <div>
+          <label class="form-label">End Time</label>
+          <input type="time" name="end_time" id="edit_end_time" class="form-input">
+        </div>
+      </div>
+      <div>
+        <label class="form-label">What to do *</label>
+        <input type="text" name="title" id="edit_title" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Location</label>
+        <input type="text" name="location" id="edit_location" class="form-input">
+      </div>
+      <div>
+        <label class="form-label">Notes</label>
+        <textarea name="notes" id="edit_notes" class="form-input" rows="2"></textarea>
+      </div>
+      <div>
+        <label class="form-label">Cost (¥)</label>
+        <input type="number" name="cost" id="edit_cost" class="form-input" min="0" step="1">
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="btn-primary flex-1">Save Changes</button>
+        <button type="button" onclick="closeTimetableEditModal()" class="btn-secondary flex-1">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const tabs = ['timetable', 'activities', 'bookings', 'places', 'photos'];
+
+  const activeColors = {
+    timetable:  'bg-white text-rose-600 shadow-sm',
+    activities: 'bg-white text-teal-600 shadow-sm',
+    bookings:   'bg-white text-sky-600 shadow-sm',
+    places:     'bg-white text-violet-600 shadow-sm',
+    photos:     'bg-white text-amber-600 shadow-sm',
+  };
+  const inactiveClass = 'text-slate-500 hover:text-slate-700';
+
+  function switchTab(name) {
+    tabs.forEach(t => {
+      const panel = document.getElementById('panel-' + t);
+      const btn   = document.getElementById('tab-' + t);
+      if (t === name) {
+        panel.classList.remove('hidden');
+        btn.className = btn.className.replace(inactiveClass, '');
+        btn.classList.add(...activeColors[t].split(' '));
+      } else {
+        panel.classList.add('hidden');
+        activeColors[t].split(' ').forEach(c => btn.classList.remove(c));
+        btn.classList.add(...inactiveClass.split(' '));
+      }
+    });
+    localStorage.setItem('tripTab', name);
+  }
+
+  // Restore last active tab or default to timetable
+  const saved = localStorage.getItem('tripTab');
+  switchTab(tabs.includes(saved) ? saved : 'timetable');
+
+  // Delete modal
+  const deleteUrls = {
+    timetable: pk => `/trips/timetable/${pk}/delete/`,
+    activity:  pk => `/trips/activity/${pk}/delete/`,
+    booking:   pk => `/trips/booking/${pk}/delete/`,
+    place:     pk => `/trips/place/${pk}/delete/`,
+    photo:     pk => `/trips/photo/${pk}/delete/`,
+  };
+  function openDeleteModal(type, pk, name) {
+    document.getElementById('deleteModalText').textContent = `"${name}"`;
+    document.getElementById('deleteModalForm').action = deleteUrls[type](pk);
+    document.getElementById('deleteModal').classList.remove('hidden');
+  }
+  function closeDeleteModal() {
+    document.getElementById('deleteModal').classList.add('hidden');
+  }
+
+  function openTimetableEditModal(pk, date, startTime, endTime, title, location, notes, cost) {
+    document.getElementById('edit_date').value       = date;
+    document.getElementById('edit_start_time').value = startTime;
+    document.getElementById('edit_end_time').value   = endTime;
+    document.getElementById('edit_title').value      = title;
+    document.getElementById('edit_location').value   = location;
+    document.getElementById('edit_notes').value      = notes;
+    document.getElementById('edit_cost').value       = cost;
+    document.getElementById('timetableEditForm').action = `/trips/timetable/${pk}/edit/`;
+    document.getElementById('timetableEditModal').classList.remove('hidden');
+  }
+
+  function closeTimetableEditModal() {
+    document.getElementById('timetableEditModal').classList.add('hidden');
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeDeleteModal(); closeTimetableEditModal(); closeLightbox(); }
+    if (e.key === 'ArrowRight') lightboxNext();
+    if (e.key === 'ArrowLeft')  lightboxPrev();
+  });
+
+  // ── Lightbox ───────────────────────────────────────────────────────────────
+  const lightboxPhotos = [
+    {% for photo in photos %}
+    { src: '{{ photo.image.url }}', caption: '{{ photo.caption|default:''|escapejs }}', by: '{{ photo.uploaded_by.username|default:''|escapejs }}' },
+    {% endfor %}
+  ];
+  let lightboxIndex = 0;
+
+  function openLightbox(i) {
+    if (!lightboxPhotos.length) return;
+    lightboxIndex = i;
+    renderLightbox();
+    document.getElementById('lightboxModal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeLightbox() {
+    document.getElementById('lightboxModal').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  function lightboxNext() {
+    lightboxIndex = (lightboxIndex + 1) % lightboxPhotos.length;
+    renderLightbox();
+  }
+
+  function lightboxPrev() {
+    lightboxIndex = (lightboxIndex - 1 + lightboxPhotos.length) % lightboxPhotos.length;
+    renderLightbox();
+  }
+
+  function renderLightbox() {
+    const p = lightboxPhotos[lightboxIndex];
+    document.getElementById('lightboxImg').src = p.src;
+    document.getElementById('lightboxCaption').textContent = p.caption || '';
+    document.getElementById('lightboxBy').textContent = p.by ? 'by ' + p.by : '';
+    document.getElementById('lightboxCounter').textContent = (lightboxIndex + 1) + ' / ' + lightboxPhotos.length;
+  }
+</script>
+
+<!-- Lightbox Modal -->
+<div id="lightboxModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center">
+  <!-- Backdrop -->
+  <div class="absolute inset-0 bg-black/90" onclick="closeLightbox()"></div>
+
+  <!-- Close button -->
+  <button onclick="closeLightbox()"
+          class="absolute top-4 right-4 z-10 w-10 h-10 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center transition">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+    </svg>
+  </button>
+
+  <!-- Counter -->
+  <div class="absolute top-4 left-1/2 -translate-x-1/2 z-10">
+    <span id="lightboxCounter" class="text-white/70 text-sm font-medium"></span>
+  </div>
+
+  <!-- Prev arrow -->
+  <button onclick="lightboxPrev()"
+          class="absolute left-3 z-10 w-11 h-11 bg-white/10 hover:bg-white/25 text-white rounded-full flex items-center justify-center transition">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+  </button>
+
+  <!-- Image + info -->
+  <div class="relative z-10 flex flex-col items-center max-w-4xl w-full px-16">
+    <img id="lightboxImg" src="" alt=""
+         class="max-h-[75vh] max-w-full rounded-xl shadow-2xl object-contain">
+    <div class="mt-4 text-center">
+      <p id="lightboxCaption" class="text-white text-base font-semibold"></p>
+      <p id="lightboxBy" class="text-white/50 text-sm mt-1"></p>
+    </div>
+  </div>
+
+  <!-- Next arrow -->
+  <button onclick="lightboxNext()"
+          class="absolute right-3 z-10 w-11 h-11 bg-white/10 hover:bg-white/25 text-white rounded-full flex items-center justify-center transition">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+    </svg>
+  </button>
+</div>
+
+<!-- Leaflet Map -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const placesData = {{ places_json|safe }};
+  function initMap() {
+    const mapEl = document.getElementById('trip-map');
+    if (!mapEl || placesData.length === 0) return;
+    const map = L.map('trip-map');
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+    const markers = [];
+    placesData.forEach((p, i) => {
+      const marker = L.marker([p.lat, p.lng])
+        .addTo(map)
+        .bindPopup(`<b>${p.name}</b>${p.notes ? '<br><span style="font-size:12px">' + p.notes + '</span>' : ''}`);
+      markers.push(marker);
+    });
+    if (markers.length === 1) {
+      map.setView([placesData[0].lat, placesData[0].lng], 13);
+    } else {
+      const group = L.featureGroup(markers);
+      map.fitBounds(group.getBounds().pad(0.2));
+    }
+  }
+
+  // Init map when Places tab is opened
+  const origSwitchTab = window.switchTab;
+  let mapInited = false;
+  window.switchTab = function(name) {
+    origSwitchTab(name);
+    if (name === 'places' && !mapInited) {
+      mapInited = true;
+      setTimeout(initMap, 100);
+    }
+  };
+</script>
+{% endblock %}
